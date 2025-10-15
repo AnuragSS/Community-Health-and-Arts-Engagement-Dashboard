@@ -1,0 +1,236 @@
+// ---------- Generator & Datasource ----------
+generator client {
+  provider = "prisma-client-js"
+  
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Enums ----------
+enum Role {
+  FRONTLINE_WORKER
+  STAKEHOLDER
+  ADMIN
+}
+
+enum ActivityType {
+  WORKSHOP
+  EXHIBITION
+  PERFORMANCE
+  TRAINING
+  MEETING
+  OTHER
+}
+
+enum QuestionType {
+  TEXT
+  MULTIPLE_CHOICE
+  CHECKBOX
+  RATING
+  NUMBER
+  DATE
+}
+
+enum QuestionnaireStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+// ---------- Core Governance ----------
+model Organization {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  users     User[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id           Int           @id @default(autoincrement())
+  orgId          Int?
+  organization Organization? @relation(fields: [orgId], references: [id])
+
+  name     String
+  email    String  @unique
+  password String?
+
+  role      Role      @default(FRONTLINE_WORKER)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  participations ParticipationEntry[]
+  focusGroups    FocusGroupEntry[]
+  activities     Activity[]           @relation("UserCreatedActivities")
+  eventLogs      EventLog[]
+
+  @@index([email])
+  @@index([role])
+  @@index([orgId])
+}
+
+// ---------- Subjects (community members) ----------
+model Participant {
+  id         Int     @id @default(autoincrement())
+  externalId String? @unique // optional: NHS/Org code
+  name       String
+  age        Int?
+  gender     String?
+  postcode   String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  participations ParticipationEntry[]
+  focusGroups    FocusGroupEntry[]
+  consents       Consent[]
+
+  @@index([postcode])
+}
+
+// ---------- Activities (events/sessions) ----------
+model Activity {
+  id          Int  @id @default(autoincrement())
+  createdById Int
+  createdBy   User @relation("UserCreatedActivities", fields: [createdById], references: [id])
+
+  activityType ActivityType
+  activityName String
+  date         DateTime     @default(now())
+  duration     Int // minutes
+  location     String?
+  notes        String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  participations ParticipationEntry[]
+  focusGroups    FocusGroupEntry[]
+
+  @@index([createdById])
+  @@index([date])
+  @@index([activityType])
+}
+
+// ---------- Questionnaires ----------
+model Questionnaire {
+  id          Int                 @id @default(autoincrement())
+  title       String
+  description String?
+  version     Int                 @default(1)
+  status      QuestionnaireStatus @default(DRAFT)
+
+  questions      Question[]
+  participations ParticipationEntry[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  deletedAt      DateTime?
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Question {
+  id              Int          @id @default(autoincrement())
+  questionnaireId Int
+  order           Int
+  questionText    String
+  questionType    QuestionType
+  options         Json? // array of { label, value } for MCQ/Checkbox
+  isRequired      Boolean      @default(false)
+
+  questionnaire Questionnaire @relation(fields: [questionnaireId], references: [id])
+
+  @@unique([questionnaireId, order]) // stable ordering per questionnaire
+  @@index([questionnaireId])
+  @@index([questionnaireId, order])
+}
+
+// ---------- Data capture ----------
+model ParticipationEntry {
+  id Int @id @default(autoincrement())
+
+  participantId   Int
+  userId          Int // who logged it
+  questionnaireId Int
+  activityId      Int
+
+  answers     Json // { [questionId]: value }
+  meta        Json? // device, channel, appVersion, etc.
+  submittedAt DateTime @default(now())
+
+  participant   Participant   @relation(fields: [participantId], references: [id])
+  user          User          @relation(fields: [userId], references: [id])
+  questionnaire Questionnaire @relation(fields: [questionnaireId], references: [id])
+  activity      Activity      @relation(fields: [activityId], references: [id])
+
+  deletedAt DateTime?
+
+  @@index([participantId])
+  @@index([userId])
+  @@index([submittedAt])
+  @@index([questionnaireId])
+  @@index([activityId])
+}
+
+model FocusGroupEntry {
+  id Int @id @default(autoincrement())
+
+  participantId Int?
+  userId        Int
+  activityId    Int? // optional: link to an activity/session
+
+  content   String // qualitative input
+  summary   String? // optional AI-generated summary
+  tags      Json? // ["theme1","theme2"], or [{tag,score}]
+  sentiment Int? // e.g., -5..+5
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  participant Participant? @relation(fields: [participantId], references: [id])
+  user        User         @relation(fields: [userId], references: [id])
+  activity    Activity?    @relation(fields: [activityId], references: [id])
+
+  @@index([userId])
+  @@index([participantId])
+  @@index([activityId])
+  @@index([createdAt])
+}
+
+// ---------- Consent & Audit ----------
+model Consent {
+  id            Int       @id @default(autoincrement())
+  participantId Int
+  scope         String // "research", "internal_reporting", etc.
+  grantedAt     DateTime  @default(now())
+  revokedAt     DateTime?
+
+  participant Participant @relation(fields: [participantId], references: [id])
+
+  @@index([participantId])
+  @@index([scope])
+}
+
+model EventLog {
+  id       Int      @id @default(autoincrement())
+  userId   Int?
+  entity   String // e.g., "ParticipationEntry"
+  entityId Int
+  action   String // "CREATE", "UPDATE", "DELETE", "LOGIN"
+  at       DateTime @default(now())
+  payload  Json?
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([userId])
+  @@index([at])
+}

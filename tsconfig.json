@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    /* === Core settings === */
+    "module": "commonjs",
+    "target": "ES2020",
+    "rootDir": "src",
+    "outDir": "dist",
+
+    /* === TypeScript features === */
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "sourceMap": true,
+    "declaration": true,
+    "declarationMap": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+
+    /* === React / JSX support (if needed for SSR or docs) === */
+    "jsx": "react-jsx",
+
+    /* === Compatibility / import behavior === */
+    "verbatimModuleSyntax": false,
+    "isolatedModules": true,
+    "noUncheckedSideEffectImports": true,
+    "moduleDetection": "force",
+
+    /* === Node types & custom type paths === */
+    "types": ["node"],
+    "typeRoots": ["./node_modules/@types", "./src/types"]
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}
